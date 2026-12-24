@@ -1,0 +1,95 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  ANDROID_PLATFORM: android-36
+  ANDROID_BUILD_TOOLS: 36.0.0
+
+jobs:
+  build:
+    name: Unsigned builds and catalogue and brief checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Expose Android command-line tools
+        run: |
+          echo "${ANDROID_HOME:?}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: Install Android compile tools
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools'
+      - name: Run catalogue and privacy tests
+        run: bash ci/test-policy.sh
+      - name: Build every variant without signing
+        run: |
+          for variant in demo release; do
+            APP_VARIANT="$variant" bash build.sh
+          done
+          bash tests/build-instrumentation.sh
+      - name: Save test reports only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: policy-results
+          path: ci-results/*.txt
+          if-no-files-found: ignore
+          retention-days: 5
+
+  device:
+    name: Fictional native UI and storage tests
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Expose Android command-line tools
+        run: |
+          echo "${ANDROID_HOME:?}/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+      - name: Install Android test tools
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'platform-tools' emulator 'system-images;android-35;google_apis;x86_64'
+      - name: Start disposable Android emulator
+        env:
+          CI_AVD: vallesites-ci
+        run: bash ci/start-emulator.sh
+      - name: Test fictional demo with an ephemeral CI certificate
+        env:
+          ANDROID_SERIAL: emulator-5554
+        run: bash ci/test-device.sh
+      - name: Stop emulator
+        if: always()
+        run: adb -s emulator-5554 emu kill || true
+      - name: Save test reports only
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: device-results
+          path: ci-results/*.txt
+          if-no-files-found: ignore
+          retention-days: 5
