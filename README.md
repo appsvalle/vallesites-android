@@ -6,6 +6,14 @@ Browse 24 website designs across six industries, search and save a shortlist, co
 
 This uses native Android Views, not an embedded website. Requires Android 8+. Catalogue and prices are a 25 December 2026 snapshot: confirm the current scope and quote with AppsValle. It is an enquiry companion; it does not process payments or replace the WordPress editor.
 
+## Screenshots
+
+Public catalogue screens only; no customer records.
+
+<img src="docs/screenshots/phone-dark.png" alt="ValleSites native phone interface in dark appearance" width="280">
+
+<img src="docs/screenshots/tablet-light.png" alt="ValleSites catalogue companion at tablet size" width="560">
+
 ## Privacy
 
 No Android permissions, analytics or advertising SDKs. Drafts and favourites stay in private storage; Android backup is disabled. Clear drafts in the app. Exported/shared copies are controlled by their destination. The read-only file provider grants temporary access only to the prepared brief.
