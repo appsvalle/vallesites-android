@@ -63,7 +63,9 @@ public final class MainActivity extends Activity {
     private void show(int page) {
         tab=page; frame=new LinearLayout(this);frame.setOrientation(1);frame.setBackgroundColor(paper);
         frame.setOnApplyWindowInsetsListener((v,w)->{frame.setPadding(w.getSystemWindowInsetLeft(),w.getSystemWindowInsetTop(),w.getSystemWindowInsetRight(),w.getSystemWindowInsetBottom());return w;});
-        getWindow().setStatusBarColor(green);getWindow().setNavigationBarColor(paper);
+        getWindow().setStatusBarColor(paper);getWindow().setNavigationBarColor(paper);
+        boolean darkBars=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
+        getWindow().getDecorView().setSystemUiVisibility(darkBars?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         TextView brand=text("  vallesites.   /   AppsValle studio",19,Color.WHITE,true);brand.setBackgroundColor(green);brand.setPadding(dp(14),dp(12),dp(14),dp(12));frame.addView(brand);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(22),dp(18),dp(22),dp(24));scroll.addView(content);frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         nav=new LinearLayout(this);nav.setBackgroundColor(card);
