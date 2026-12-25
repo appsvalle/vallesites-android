@@ -21,6 +21,8 @@ public final class MainActivity extends Activity {
     private LinearLayout frame,content,nav;
     private SharedPreferences prefs;
     private final List<Design> designs=new ArrayList<>();
+    private final List<JSONObject> articles=new ArrayList<>();
+    private String globalQuery="";
     private Set<String> favourites;
     private int tab=0,green,ink,muted,paper,card,gold;
     private String family="All industries", query="";
@@ -39,14 +41,20 @@ public final class MainActivity extends Activity {
         super.onCreate(saved);
         prefs=getSharedPreferences("studio",MODE_PRIVATE);
         favourites=new HashSet<>(prefs.getStringSet("saved",Collections.emptySet()));
-        if(saved!=null) { tab=saved.getInt("tab",0); family=saved.getString("family","All industries");query=saved.getString("query","");onlySaved=saved.getBoolean("onlySaved");pendingBrief=saved.getString("pendingBrief"); }
+        if(saved!=null) { globalQuery=saved.getString("globalQuery","");tab=saved.getInt("tab",0); family=saved.getString("family","All industries");query=saved.getString("query","");onlySaved=saved.getBoolean("onlySaved");pendingBrief=saved.getString("pendingBrief"); }
         try(InputStream in=getResources().openRawResource(R.raw.catalogue)) {
             ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] b=new byte[4096];int n;while((n=in.read(b))!=-1)out.write(b,0,n);
             JSONArray a=new JSONArray(new String(out.toByteArray(),StandardCharsets.UTF_8));for(int i=0;i<a.length();i++)designs.add(new Design(a.getJSONObject(i)));
         } catch(Exception e) { new AlertDialog.Builder(this).setTitle("Catalogue unavailable").setMessage("You can still open the live website from the Help tab.").setPositiveButton("OK",null).show(); }
+        try(InputStream in=getResources().openRawResource(R.raw.articles)) {
+            ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] bytes=new byte[4096];int n;
+            while((n=in.read(bytes))!=-1)out.write(bytes,0,n);
+            JSONArray list=new JSONObject(new String(out.toByteArray(),StandardCharsets.UTF_8)).getJSONArray("articles");
+            for(int i=0;i<list.length();i++)if(Studio.safeArticle(list.getJSONObject(i).optString("url")))articles.add(list.getJSONObject(i));
+        }catch(Exception ignored){}
         colours(); show(tab);
     }
-    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b);b.putInt("tab",tab);b.putString("family",family);b.putString("query",query);b.putBoolean("onlySaved",onlySaved);b.putString("pendingBrief",pendingBrief); }
+    @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b);b.putString("globalQuery",globalQuery);b.putInt("tab",tab);b.putString("family",family);b.putString("query",query);b.putBoolean("onlySaved",onlySaved);b.putString("pendingBrief",pendingBrief); }
     private int dp(int n) { return Math.round(n*getResources().getDisplayMetrics().density); }
     private void colours() {
         boolean dark=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
@@ -67,11 +75,34 @@ public final class MainActivity extends Activity {
         boolean darkBars=(getResources().getConfiguration().uiMode&Configuration.UI_MODE_NIGHT_MASK)==Configuration.UI_MODE_NIGHT_YES;
         getWindow().getDecorView().setSystemUiVisibility(darkBars?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         TextView brand=text("  vallesites.   /   AppsValle studio",19,Color.WHITE,true);brand.setBackgroundColor(green);brand.setPadding(dp(14),dp(12),dp(14),dp(12));frame.addView(brand);
+        LinearLayout quick=new LinearLayout(this);quick.setPadding(dp(12),0,dp(12),0);quick.setBackgroundColor(paper);
+        Button searchQuick=quickLink("Search",()->show(4));searchQuick.setTag("topSearch");quick.addView(searchQuick,new LinearLayout.LayoutParams(0,-2,1));
+        Button contactQuick=quickLink("Contact us",()->show(3));contactQuick.setTag("topContact");quick.addView(contactQuick,new LinearLayout.LayoutParams(0,-2,1));frame.addView(quick);
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);content=new LinearLayout(this);content.setOrientation(1);content.setPadding(dp(22),dp(18),dp(22),dp(24));scroll.addView(content);frame.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         nav=new LinearLayout(this);nav.setBackgroundColor(card);
         String[] tabs={"Studio","Designs","My brief","Help"};for(int i=0;i<tabs.length;i++){final int index=i;Button b=new Button(this);b.setTag("nav"+i);b.setText(tabs[i]);b.setAllCaps(false);b.setTextSize(12);b.setTextColor(i==tab?ink:muted);b.setBackgroundColor(Color.TRANSPARENT);b.setMinHeight(dp(56));b.setOnClickListener(v->show(index));nav.addView(b,new LinearLayout.LayoutParams(0,-2,1));}
         frame.addView(nav);setContentView(frame);
-        if(page==0)home();else if(page==1)catalogue();else if(page==2)briefForm();else help();
+        if(page==0)home();else if(page==1)catalogue();else if(page==2)briefForm();else if(page==4)globalSearch();else help();
+    }
+    private Button quickLink(String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextColor(ink);b.setBackgroundColor(Color.TRANSPARENT);b.setMinHeight(dp(48));b.setOnClickListener(v->action.run());return b;}
+    private void globalSearch(){
+        title("Find your next step.");paragraph("Search designs and article summaries offline. This collection was updated on 25 December 2026. Search the live website for the latest articles and pages; it opens in your browser.");
+        EditText input=field("Search designs and articles",globalQuery,false);input.setTag("globalSearch");input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(120)});input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        Button live=button("Search live website ↗",()->{if(Studio.clean(globalQuery).isEmpty()){input.setError("Enter a search term");return;}open(Studio.searchUrl(globalQuery));},content);live.setTag("liveSearch");
+        TextView count=text("",14,muted,false);count.setTag("globalCount");content.addView(count);
+        LinearLayout results=new LinearLayout(this);results.setOrientation(1);content.addView(results);
+        Runnable render=()->{results.removeAllViews();int n=0;
+            for(Design d:designs){if(!Studio.matches(globalQuery,d.title+" "+d.label+" "+d.description))continue;n++;TextView t=text(d.title+" · Design",20,ink,true);results.addView(t);button("Open "+d.title+" ↗",()->{if(Studio.safePreview(d.id))open("https://vallesites.com/?vs_theme_preview="+d.id);},results);}
+            for(JSONObject a:articles){if(!Studio.matches(globalQuery,a.optString("title")+" "+a.optString("summary")))continue;n++;results.addView(text(a.optString("title")+" · Article",20,ink,true));results.addView(text(a.optString("summary"),15,muted,false));button("Read article ↗",()->open(a.optString("url")),results).setTag("articleResult");}
+            count.setText(n+" offline result"+(n==1?"":"s"));if(n==0)results.addView(text("No offline matches. Try another term, browse Designs, or search the live website.",16,muted,false));};
+        input.addTextChangedListener(watch(()->{globalQuery=input.getText().toString();render.run();}));input.setOnEditorActionListener((v,action,event)->{if(action==android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH){((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(input.getWindowToken(),0);return true;}return false;});render.run();
+    }
+    private void contacts(){
+        paragraph("Choose your team. WhatsApp opens a prepared message for you to review and send. Calls open the dialler; the app never calls automatically.");
+        button("WhatsApp Tanzania · +255 743 460 858",()->open(Studio.whatsapp("TZ")),content).setTag("contactTZ");
+        button("WhatsApp Kenya · +254 715 176153",()->open(Studio.whatsapp("KE")),content).setTag("contactKE");
+        button("Call Tanzania · +255 743 460 858",()->launch(new Intent(Intent.ACTION_DIAL,Uri.parse("tel:+255743460858"))),content).setTag("dialTZ");
+        button("Call Kenya · +254 715 176153",()->launch(new Intent(Intent.ACTION_DIAL,Uri.parse("tel:+254715176153"))),content).setTag("dialKE");
     }
     private void home() {
         paragraph("THOUGHTFUL WEBSITES. A BETTER PLACE TO GROW.");title("Your next chapter deserves a better website.");
@@ -130,8 +161,8 @@ public final class MainActivity extends Activity {
         }catch(IOException e){notice("Could not prepare the brief. Your draft is still saved.");}
     }
     @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==SAVE_BRIEF&&result==RESULT_OK&&data!=null&&data.getData()!=null&&pendingBrief!=null){try(OutputStream out=getContentResolver().openOutputStream(data.getData())){if(out==null)throw new IOException();out.write(pendingBrief.getBytes(StandardCharsets.UTF_8));notice("Brief saved.");}catch(IOException e){notice("Could not save the file. Your draft is still here.");}finally{pendingBrief=null;}}}
-    private void help(){title("A real conversation.");paragraph("ValleSites is an AppsValle studio. We help businesses choose, build and care for a website.");button("Open website",()->open("https://vallesites.com/"),content);button("Website administrator sign-in ↗",()->open("https://vallesites.com/wp-admin/"),content);paragraph("Administrator access is only for authorised website editors. Sign-in uses your system browser. This app stores no WordPress credentials and grants no extra permissions.");button("Email AppsValle",()->launch(new Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:appsvalle@gmail.com"))),content);title("Your privacy.");paragraph("No analytics, advertising SDKs, background tracking, contacts, SMS or location permissions. Your draft and shortlist stay in this app’s private storage; backups are disabled. Use Clear draft to remove enquiry details. Uninstalling removes all app data. Exported or shared copies remain in the destination you choose.");paragraph("Opening the website or a preview uses the browser’s network and privacy settings. The app does not automatically send an enquiry, create an order or take payment.");paragraph("ValleSites 1.0.0 · Native Android companion. Catalogue snapshot: 25 December 2026. Live prices and final written quotes take precedence.");}
+    private void help(){title("A real conversation.");contacts();paragraph("ValleSites is an AppsValle studio. We help businesses choose, build and care for a website.");button("Open website",()->open("https://vallesites.com/"),content);button("Website administrator sign-in ↗",()->open("https://vallesites.com/wp-admin/"),content);paragraph("Administrator access is only for authorised website editors. Sign-in uses your system browser. This app stores no WordPress credentials and grants no extra permissions.");button("Email AppsValle",()->launch(new Intent(Intent.ACTION_SENDTO,Uri.parse("mailto:appsvalle@gmail.com"))),content);title("Your privacy.");paragraph("No analytics, advertising SDKs, background tracking, contacts, SMS or location permissions. Your draft and shortlist stay in this app’s private storage; backups are disabled. Use Clear draft to remove enquiry details. Uninstalling removes all app data. Exported or shared copies remain in the destination you choose.");paragraph("Opening the website or a preview uses the browser’s network and privacy settings. Search summaries are a bundled snapshot; live search opens your browser. The app does not automatically send an enquiry, create an order or take payment.");paragraph("ValleSites 1.1.0 · Native Android companion. Catalogue snapshot: 25 December 2026. Live prices and final written quotes take precedence.");}
     private void open(String url){launch(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
-    private void launch(Intent intent){try{startActivity(intent);}catch(ActivityNotFoundException e){notice("No compatible app is installed. You can save your brief to Files instead.");}}
+    private void launch(Intent intent){try{startActivity(intent);}catch(ActivityNotFoundException e){notice("No compatible app is installed for this action. Try another contact option in Help.");}}
     private void notice(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
 }

@@ -27,5 +27,5 @@ sources=(); while IFS= read -r -d '' f;do sources+=("$f");done < <(find src buil
 "$TOOLS/d8" --min-api 26 --lib "$JAR" --output build/dex build/app.jar
 cp build/resources.apk build/unsigned.apk
 (cd build/dex && zip -q ../unsigned.apk classes.dex)
-"$TOOLS/zipalign" -f 4 build/unsigned.apk "dist/ValleSites-1.0.0-$VARIANT-unsigned.apk"
+"$TOOLS/zipalign" -f 4 build/unsigned.apk "dist/ValleSites-1.1.0-$VARIANT-unsigned.apk"
 echo "Built unsigned $VARIANT. No signing key read."
